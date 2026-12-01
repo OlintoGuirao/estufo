@@ -65,11 +65,16 @@ export const trailWeekLessonService = {
     if (!w) throw new ApiError(`Semana ${week} não existe nesta trilha.`, 404);
 
     if (!opts?.force) {
+      const day = { focus: w.focus, topicIds: w.topicIds ?? [] };
       const hydrated = await trailWeekLessonStore.hydrate(trail.id, week);
       // Aulas antigas sem modules[] precisam ser regeneradas (fluxo professor modular).
       // A aula é guardada pelo NÚMERO do dia: se o cronograma foi remontado, o
       // dia pode ter outros artigos e a aula guardada seria de outro conteúdo.
-      if (hydrated?.modules?.length && lessonMatchesDay(hydrated, w.focus)) return hydrated;
+      if (hydrated?.modules?.length && lessonMatchesDay(hydrated, day)) return hydrated;
+      // A cópia DESTE aparelho é antiga: a aula certa pode já estar no banco
+      // (gerada no celular/tablet). Antes gerava de novo e gastava IA.
+      const remote = await trailWeekLessonStore.loadRemote(trail.id, week);
+      if (remote?.modules?.length && lessonMatchesDay(remote, day)) return remote;
     }
 
     try {
@@ -87,7 +92,11 @@ export const trailWeekLessonService = {
           relatedTopics: relatedTopics(trail, w.subjectNames, w.topicIds),
         },
       });
-      return trailWeekLessonStore.saveNow({ ...lesson, focus: w.focus });
+      return trailWeekLessonStore.saveNow({
+        ...lesson,
+        focus: w.focus,
+        topicSig: topicSignature(w.topicIds),
+      });
     } catch (e) {
       return parseErr(e);
     }
@@ -179,7 +188,22 @@ export const trailWeekLessonService = {
 };
 
 /** A aula guardada é deste dia? (aulas antigas sem `focus`: pelo título "Sessão N: <foco>"). */
-export function lessonMatchesDay(lesson: { focus?: string; title?: string }, focus: string): boolean {
-  if (lesson.focus) return lesson.focus === focus;
-  return !lesson.title || !/^Sessão \d+:/.test(lesson.title) || lesson.title.includes(focus);
+export function topicSignature(topicIds: string[] | undefined): string {
+  return [...(topicIds ?? [])].sort().join("|");
+}
+
+/**
+ * A aula guardada é deste dia? Compara as ETAPAS (ids iguais em todos os
+ * aparelhos). Comparar o texto do foco fazia celular e tablet discordarem e
+ * cada um regenerar a aula a cada abertura (gasto de IA em pingue-pongue).
+ */
+export function lessonMatchesDay(
+  lesson: { topicSig?: string; focus?: string; title?: string },
+  day: { focus: string; topicIds?: string[] },
+): boolean {
+  const sig = topicSignature(day.topicIds);
+  if (lesson.topicSig !== undefined && sig) return lesson.topicSig === sig;
+  if (lesson.focus) return lesson.focus === day.focus;
+  // Aula antiga (sem marca): pelo título "Sessão N: <foco>".
+  return !lesson.title || !/^Sessão \d+:/.test(lesson.title) || lesson.title.includes(day.focus);
 }

@@ -182,6 +182,23 @@ export const trailWeekLessonStore = {
     void approvalTrailDb.deleteLessonsForTrail(trailId).catch(() => {});
   },
 
+  /** Só a cópia do banco (quando a deste aparelho é antiga). Guarda localmente. */
+  async loadRemote(trailId: string, week: number): Promise<TrailWeekLesson | null> {
+    await ensureLoaded();
+    try {
+      const remote = await approvalTrailDb.loadLesson(trailId, week);
+      if (!remote?.modules?.length) return null;
+      const key = lessonKey(trailId, week);
+      memory = { ...memory, [key]: remote };
+      touch(key, true);
+      void persist();
+      return remote;
+    } catch (err) {
+      console.warn("[trail-week-lesson] loadRemote falhou", err);
+      return null;
+    }
+  },
+
   /**
    * Procura a aula salva: aparelho (IndexedDB) → banco. Só devolve null se
    * não existir em nenhum dos dois — aí sim o professor gera.

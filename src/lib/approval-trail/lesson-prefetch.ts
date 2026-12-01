@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { trailWeekLessonService } from "@/services/trail-week-lesson.service";
+import { lessonMatchesDay, trailWeekLessonService } from "@/services/trail-week-lesson.service";
 import type { ApprovalTrail } from "@/types/approval-trail";
 
 /**
@@ -34,7 +34,10 @@ export function prefetchUpcomingLessons(
       if (qc.getQueryData(key)) continue;
       // Já existe no aparelho ou no banco? Então só aquece o cache (rápido).
       const cached = trailWeekLessonService.getCached(trail.id, week);
-      if (cached?.modules?.length) {
+      const day = ordered.find((w) => w.week === week);
+      // Só aproveita se for a aula DESTE conteúdo (antes mostrava aula antiga
+      // de outro cronograma — ex.: blocos "Arts. 404 a 413").
+      if (cached?.modules?.length && day && lessonMatchesDay(cached, day)) {
         qc.setQueryData(key, cached);
         continue;
       }

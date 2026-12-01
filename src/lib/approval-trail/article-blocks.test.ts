@@ -94,11 +94,18 @@ describe("trilha já criada com blocos", () => {
 });
 
 describe("aula guardada pelo número do dia", () => {
+  const dia = (focus: string, topicIds?: string[]) => (topicIds ? { focus, topicIds } : { focus });
   it("é refeita quando o dia passou a ter outro conteúdo", () => {
-    expect(lessonMatchesDay({ focus: "Proc. Penal — Arts. 394–403" }, "Proc. Penal — Arts. 394–403")).toBe(true);
-    expect(lessonMatchesDay({ focus: "Proc. Penal — Arts. 394–403" }, "Proc. Penal — Arts. 404–413")).toBe(false);
-    // aula antiga (sem focus): pelo título "Sessão N: <foco>"
-    expect(lessonMatchesDay({ title: "Sessão 18: Proc. Penal — Arts. 365–404–413" }, "Proc. Penal — Arts. 365–374")).toBe(false);
-    expect(lessonMatchesDay({ title: "Sessão 18: Proc. Penal — Arts. 365–374" }, "Proc. Penal — Arts. 365–374")).toBe(true);
+    expect(lessonMatchesDay({ focus: "Proc. Penal — Arts. 394–403" }, dia("Proc. Penal — Arts. 394–403"))).toBe(true);
+    expect(lessonMatchesDay({ focus: "Proc. Penal — Arts. 394–403" }, dia("Proc. Penal — Arts. 404–413"))).toBe(false);
+    // aula antiga (sem marca): pelo título "Sessão N: <foco>"
+    expect(lessonMatchesDay({ title: "Sessão 18: Proc. Penal — Arts. 365–404–413" }, dia("Proc. Penal — Arts. 365–374"))).toBe(false);
+    expect(lessonMatchesDay({ title: "Sessão 18: Proc. Penal — Arts. 365–374" }, dia("Proc. Penal — Arts. 365–374"))).toBe(true);
+  });
+
+  it("com as etapas marcadas, o TEXTO do foco não importa (celular x tablet)", () => {
+    const lesson = { topicSig: "t1|t2", focus: "Proc. Penal — Arts. 1–2" };
+    expect(lessonMatchesDay(lesson, dia("Proc. Penal — Arts. 1–2 (CPP)", ["t2", "t1"]))).toBe(true);
+    expect(lessonMatchesDay(lesson, dia("Proc. Penal — Arts. 1–2", ["t1", "t3"]))).toBe(false);
   });
 });
