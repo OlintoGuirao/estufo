@@ -8,8 +8,17 @@ const inputSchema = z.object({
   fileName: z.string().min(1).max(240),
   mimeType: z.string().max(100),
   /** Horas por dia de estudo (campo do formulário; nome legado hoursPerWeek). */
-  hoursPerWeek: z.number().min(1).max(12).optional().default(2),
-  weeksTarget: z.number().int().min(4).max(24).optional().default(10),
+  // Fora da faixa: ajusta em vez de recusar (antes: erro "too_big" na tela).
+  hoursPerWeek: z
+    .number()
+    .optional()
+    .default(2)
+    .transform((n) => Math.min(12, Math.max(1, n))),
+  weeksTarget: z
+    .number()
+    .optional()
+    .default(10)
+    .transform((n) => Math.min(24, Math.max(4, Math.round(n)))),
 });
 
 export const analyzeEditalPdf = createServerFn({ method: "POST" })

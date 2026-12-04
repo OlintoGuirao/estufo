@@ -111,24 +111,58 @@ export const trailProgressStore = {
     const nextBag: TrailWeekProgress[] = [];
     const keepKeys = new Set<string>();
     const usedProgress = new Set<string>();
+    const idOf = (p: TrailWeekProgress) => `${p.trailId}::${p.week}`;
 
+    // 1ª passada: dias com EXATAMENTE as mesmas etapas (antes um dia anterior
+    // podia "pegar" esse progresso por uma etapa em comum).
+    const exact = new Map<number, TrailWeekProgress>();
     for (const s of sessions) {
       const sig = topicSignature(s.topicIds);
-      let matched = sig ? bySig.get(sig) : undefined;
+      const hit = sig ? bySig.get(sig) : undefined;
+      if (hit && !usedProgress.has(idOf(hit))) {
+        exact.set(s.week, hit);
+        usedProgress.add(idOf(hit));
+      }
+    }
+
+    for (const s of sessions) {
+      let matched = exact.get(s.week);
+      let partial = false;
       if (!matched) {
         for (const tid of s.topicIds ?? []) {
           const hit = byTopic.get(tid);
-          if (hit && !usedProgress.has(`${hit.trailId}::${hit.week}`)) {
+          if (hit && !usedProgress.has(idOf(hit))) {
             matched = hit;
+            partial = true;
             break;
           }
         }
       }
-      if (!matched) matched = bySig.get(`week:${s.week}`);
-      if (!matched) continue;
-      usedProgress.add(`${matched.trailId}::${matched.week}`);
+      if (!matched) {
+        // Pelo número do dia só progresso antigo SEM etapas marcadas — senão
+        // um dia novo herdava o "concluído" de outro conteúdo.
+        const legacy = bySig.get(`week:${s.week}`);
+        if (legacy && !legacy.topicIds?.length && !usedProgress.has(idOf(legacy))) matched = legacy;
+      }
+      if (!matched) {
+        // Havia progresso de OUTRO conteúdo neste número de dia: zera (também
+        // no banco), para não aparecer como estudado.
+        const stale = bag[progressKey(trailId, s.week)];
+        if (stale && stale.status !== "pendente") {
+          const fresh = { ...empty(trailId, s.week), topicIds: s.topicIds ?? [] };
+          bag[progressKey(trailId, s.week)] = fresh;
+          keepKeys.add(progressKey(trailId, s.week));
+          syncTrailProgress(fresh);
+        }
+        continue;
+      }
+      usedProgress.add(idOf(matched));
+      // Dia que ganhou etapas que não foram estudadas não fica "concluído".
+      const gotNew =
+        partial && (s.topicIds ?? []).some((id) => !(matched!.topicIds ?? []).includes(id));
       const remapped: TrailWeekProgress = {
         ...matched,
+        ...(gotNew && matched.status === "concluida" ? { status: "em-andamento" as const } : {}),
         trailId,
         week: s.week,
         topicIds: s.topicIds ?? matched.topicIds ?? [],

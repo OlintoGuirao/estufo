@@ -102,15 +102,26 @@ function TrilhaPage() {
   const analyze = useMutation({
     mutationFn: async () => {
       if (!file) throw new Error("Selecione o PDF do edital.");
+      // O campo aceita digitar além do min/max; o servidor recusava (erro "too_big").
+      const clamp = (n: number, min: number, max: number, def: number) =>
+        Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
       return approvalTrailService.analyzeFromPdf({
         file,
-        hoursPerWeek: hours,
-        weeksTarget: weeks,
+        hoursPerWeek: clamp(hours, 1, 12, 2),
+        weeksTarget: clamp(weeks, 4, 24, 10),
       });
     },
-    onSuccess: () => {
+    onSuccess: ({ addedToExisting }) => {
       qc.invalidateQueries({ queryKey: ["approval-trail"] });
-      toast.success("Trilha criada por matéria. Gere o material em cada uma para explicar os artigos.");
+      if (addedToExisting === null) {
+        toast.success("Trilha criada por matéria. Gere o material em cada uma para explicar os artigos.");
+      } else if (addedToExisting === 0) {
+        toast.success("Sua trilha já tinha todas as etapas do edital. Nada foi alterado.");
+      } else {
+        toast.success(
+          `${addedToExisting} etapa(s) do edital que faltavam foram acrescentadas no fim da trilha ("complemento do edital") — seu progresso foi mantido. Clique em Gerar todos para criar o material só delas.`,
+        );
+      }
       setFile(null);
       setSetupOpen(false);
     },

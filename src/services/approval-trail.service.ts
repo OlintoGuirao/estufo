@@ -320,7 +320,7 @@ export const approvalTrailService = {
     file: File;
     hoursPerWeek?: number;
     weeksTarget?: number;
-  }): Promise<ApprovalTrail> {
+  }): Promise<{ trail: ApprovalTrail; addedToExisting: number | null }> {
     try {
       const pdfBase64 = await fileToBase64(input.file);
       const trail = await analyzeEditalPdf({
@@ -332,7 +332,27 @@ export const approvalTrailService = {
           weeksTarget: input.weeksTarget ?? 10,
         },
       });
-      return approvalTrailStore.save(trail);
+      // Mesmo edital numa trilha que já existe: completa só o que falta
+      // (antes criava outra trilha e o aluno perdia progresso e material).
+      const current = approvalTrailStore.get();
+      if (current) {
+        const { mergeProgramIntoSubjects } = await import("@/lib/approval-trail/merge-program");
+        const merged = mergeProgramIntoSubjects(current.subjects, trail.subjects);
+        if (merged.sameEdital) {
+          // Horas e semanas da trilha ficam como estão: mudar remontaria todos
+          // os dias. O limite de semanas só cresce se as etapas novas não couberem.
+          const topicCount = merged.subjects.reduce((n, s) => n + s.topics.length, 0);
+          // Folga: ~6 etapas/dia, 3 dias/semana (o limite não muda a ordem dos dias).
+          const neededWeeks = Math.min(24, Math.ceil(topicCount / 6 / 3 / 4) + 1);
+          const saved = await approvalTrailStore.saveNow({
+            ...current,
+            subjects: merged.subjects,
+            weeksTarget: Math.max(current.weeksTarget ?? 10, neededWeeks),
+          });
+          return { trail: saved, addedToExisting: merged.added };
+        }
+      }
+      return { trail: approvalTrailStore.save(trail), addedToExisting: null };
     } catch (e) {
       return parseErr(e);
     }
