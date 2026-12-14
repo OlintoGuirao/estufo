@@ -30,6 +30,28 @@ export function normalizeProfessorPlainText(raw: string): string {
 }
 
 /**
+ * Alternativas de questão: «sim» vira "sim" — os chevrons são marca de ênfase
+ * do professor e, nas opções A–E, apareciam como lixo tipográfico na tela.
+ */
+export function normalizeQuizAlternativeText(raw: string): string {
+  let t = normalizeProfessorPlainText(raw);
+  if (!t) return "";
+  t = t.replace(/«([^»]{1,80})»/g, '"$1"');
+  // <<sim>> / >> não << (IA às vezes usa ASCII)
+  t = t.replace(/<<\s*([^>]{1,80}?)\s*>>/g, '"$1"');
+  return t.trim();
+}
+
+/** Uma linha com ênfase (para alternativas já gravadas com « »). */
+export function formatProfessorInline(raw: string): string {
+  const plain = normalizeProfessorPlainText(raw);
+  if (!plain) return "";
+  return escapeHtml(plain)
+    .replace(/«([^»]+)»/g, "<strong>$1</strong>")
+    .replace(/&quot;([^&]{1,80})&quot;/g, "<strong>$1</strong>");
+}
+
+/**
  * Converte fala do professor em HTML seguro (parágrafos + ênfase).
  * Aceita texto já normalizado ou markdown leve residual.
  */

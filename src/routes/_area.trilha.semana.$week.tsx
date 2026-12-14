@@ -25,6 +25,7 @@ import { trailWeekLessonService } from "@/services/trail-week-lesson.service";
 import { trailProgressService } from "@/services/trail-progress.service";
 import { cn } from "@/lib/utils";
 import { prefetchUpcomingLessons } from "@/lib/approval-trail/lesson-prefetch";
+import { normalizeQuizAlternativeText } from "@/lib/approval-trail/professor-text";
 import type { ProfessorModule, ProfessorModuleKind } from "@/types/trail-week-lesson";
 
 export const Route = createFileRoute("/_area/trilha/semana/$week")({
@@ -515,7 +516,7 @@ function WeekLessonPage() {
                                 )}
                               >
                                 <span className="mr-2 font-bold">{a.key})</span>
-                                {a.text}
+                                {normalizeQuizAlternativeText(a.text)}
                               </button>
                             </li>
                           ))}

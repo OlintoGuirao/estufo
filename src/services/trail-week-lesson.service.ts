@@ -29,7 +29,14 @@ function relatedTopics(
 ) {
   const idSet = topicIds?.length ? new Set(topicIds) : null;
   const want = new Set(weekSubjects.map((s) => s.toLowerCase()));
-  const out: { subject: string; topic: string; notes: string; weightHint: string }[] = [];
+  const out: {
+    subject: string;
+    topic: string;
+    notes: string;
+    weightHint: string;
+    articleRef: string;
+    lawRef: string;
+  }[] = [];
   for (const s of trail.subjects) {
     for (const t of s.topics) {
       if (idSet) {
@@ -45,8 +52,12 @@ function relatedTopics(
       out.push({
         subject: s.name,
         topic: t.name,
-        notes: [t.notes, t.explanation].filter(Boolean).join("\n\n"),
+        // Só notas do edital. explanation antiga da IA NÃO entra: se estiver
+        // errada (artigo trocado), a aula da semana repetia o erro.
+        notes: (t.notes || "").slice(0, 1200),
         weightHint: t.weightHint,
+        articleRef: t.articleRef || "",
+        lawRef: t.lawRef || "",
       });
     }
   }

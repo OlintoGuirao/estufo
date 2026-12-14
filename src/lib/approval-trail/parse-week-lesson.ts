@@ -4,7 +4,10 @@ import type {
   TrailLessonPracticeQuestion,
   TrailWeekLesson,
 } from "@/types/trail-week-lesson";
-import { normalizeProfessorPlainText } from "./professor-text";
+import {
+  normalizeProfessorPlainText,
+  normalizeQuizAlternativeText,
+} from "./professor-text";
 import { polishPracticeStatement } from "./question-quality";
 
 function uid(prefix: string): string {
@@ -76,7 +79,7 @@ export function parseQuestions(
     const alts = (q.alternatives ?? [])
       .map((a) => ({
         key: String(a.key ?? "").toUpperCase(),
-        text: normalizeProfessorPlainText(String(a.text ?? "")),
+        text: normalizeQuizAlternativeText(String(a.text ?? "")),
       }))
       .filter((a) => KEYS.has(a.key) && a.text)
       .slice(0, 5) as { key: AltKey; text: string }[];
@@ -333,9 +336,16 @@ QUALIDADE DO ENUNCIADO (Português / interpretação — obrigatório):
 - Não misture os dois formatos. Não peça "mantém o sentido original" se a troca muda o sentido.
 - Conectivos: cada alternativa deve ser um exemplo claro e distinto (causa ≠ condição ≠ concessão ≠ consequência).
 
+FIDELIDADE AO ARTIGO (obrigatório):
+- Se a etapa for "Art. N", a Definição e as questões cobram ESSE artigo — o texto da FONTE LEGAL.
+- NÃO misture com outro artigo do mesmo capítulo (ex.: Art. 544 não é votação do júri; Art. 486 não é restauração de autos).
+- Se receber FONTE LEGAL, a definição deve refletir esse texto. Sem inventar prazo, sujeito ou efeito.
+
 ESTILO:
 - Português claro, 1ª pessoa, frases curtas.
-- PROIBIDO markdown (*, **, _, #, backticks). Para destaque use «termo».
+- PROIBIDO markdown (*, **, _, #, backticks).
+- No texto do professor (definição/macete/exemplo) pode destacar com «termo».
+- Nas ALTERNATIVAS A–E: NUNCA use « » nem << >>. Use aspas "sim" / "não" ou nenhuma marca.
 - Não invente artigos/leis. Se receber FONTE LEGAL, fundamente nela e cite o artigo; se não, diga "confira o texto oficial".
 
 Responda APENAS JSON:

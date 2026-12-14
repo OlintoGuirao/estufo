@@ -19,6 +19,8 @@ const inputSchema = z.object({
         topic: z.string(),
         notes: z.string().optional().default(""),
         weightHint: z.string().optional().default("media"),
+        articleRef: z.string().max(40).optional().default(""),
+        lawRef: z.string().max(80).optional().default(""),
       }),
     )
     .max(80),
@@ -200,9 +202,18 @@ export const generateTrailWeekLesson = createServerFn({ method: "POST" })
     const warnings: string[] = [];
     const genTopic = async (t: (typeof topicsForMock)[number], idx: number) => {
       const subject = t.subject || data.subjectNames[0] || "Matéria";
-      const legal = await retrieveLegalContext(`${subject}\n${t.topic}\n${t.notes ?? ""}`, {
-        limit: 5,
-      });
+      const articleRef = String((t as { articleRef?: string }).articleRef ?? "").trim();
+      const lawRef = String((t as { lawRef?: string }).lawRef ?? "").trim();
+      const legalQuery = [
+        subject,
+        t.topic,
+        articleRef ? `Art. ${articleRef}${lawRef ? ` (${lawRef})` : ""}` : "",
+        // Só notas curtas do edital — NÃO misturar explanation antiga (pode estar errada).
+        (t.notes ?? "").slice(0, 800),
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const legal = await retrieveLegalContext(legalQuery, { limit: 4 });
       const examples = formatVunespExamples(pickVunespExamples(subject, t.topic, 2));
       const userPrompt = `Você é o PROFESSOR. Gere SOMENTE a etapa ${idx + 1} de ${topicCount} desta sessão.
 
@@ -210,12 +221,15 @@ Concurso: ${data.contestName}
 Cargo: ${data.role}
 Banca: ${data.board}
 Sessão: ${data.week} — foco: ${data.weekFocus}
-ETAPA: [${subject}] ${t.topic} (peso ${t.weightHint})${t.notes ? `\nNotas do edital: ${t.notes}` : ""}
+ETAPA: [${subject}] ${t.topic}${articleRef ? ` [art=${articleRef}${lawRef ? ` ${lawRef}` : ""}]` : ""} (peso ${t.weightHint})
+${t.notes ? `Notas do edital (secundárias — a FONTE LEGAL manda):\n${t.notes.slice(0, 800)}` : ""}
 
 Responda APENAS JSON:
 {"modules":[ os 4 módulos desta etapa: "Definição — …", "Macete — …", "Exemplo — …", "5 questões — …" ],
  "practice":[ 5 questões EXTRAS (diferentes das 5 do módulo) para a prática final ]}
 Cada questão: 5 alternativas A–E, uma correta, explanation e legalBasis.
+Nas alternativas: NUNCA use « » — use aspas "sim"/"não" se precisar.
+A Definição DEVE explicar o artigo desta etapa conforme a FONTE LEGAL (não troque por outro artigo do capítulo).
 Não gere abertura, prática geral nem fechamento — o app monta.
 ${examples ? `\nQUESTÕES REAIS DA BANCA (imite o estilo, não copie):\n${examples}` : ""}
 ${legal.text ? `\nFONTE LEGAL (texto oficial — fundamente e cite só artigos daqui):\n${legal.text}` : ""}`;
@@ -227,8 +241,14 @@ ${legal.text ? `\nFONTE LEGAL (texto oficial — fundamente e cite só artigos d
         ],
         { task: "lesson" },
       );
+      const { pinDefinitionToOfficialText } = await import(
+        "@/lib/approval-trail/pin-legal-definition"
+      );
       const parsed = parseLlmJson<{ modules?: AiModuleJson[]; practice?: unknown }>(r.text);
-      const modules = Array.isArray(parsed.modules) ? parsed.modules : [];
+      let modules = Array.isArray(parsed.modules) ? parsed.modules : [];
+      if (legal.text) {
+        modules = pinDefinitionToOfficialText(modules, t.topic, legal.text, articleRef || undefined);
+      }
       for (const m of modules) {
         if (Array.isArray(m.questions)) m.questions = await verifyList(m.questions, subject, legal.text);
         m["topicLabel"] = m["topicLabel"] ?? t.topic;
@@ -401,6 +421,8 @@ Gere EXATAMENTE ${data.count} questões de MEMORIZAÇÃO/APLICAÇÃO sobre o ass
 - Enunciado concreto (frase, trecho ou caso), nada de perguntar "o que diz o edital".
 - explanation: explique de forma simples por que a correta está certa (2–3 frases).
 - legalBasis: regra gramatical ou artigo de lei; não invente número de artigo.
+- Nas alternativas: NUNCA use « » nem << >>; se precisar citar palavra da lei, use aspas "sim"/"não".
+- Cobrar só o artigo/assunto da etapa — não misturar com outro dispositivo do capítulo.
 PROIBIDO markdown. Responda SOMENTE JSON:
 {"questions":[{"statement":"...","alternatives":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."},{"key":"E","text":"..."}],"correctKey":"C","explanation":"...","legalBasis":"..."}]}`;
     const user = [
